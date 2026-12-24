@@ -1,543 +1,391 @@
 package com.dessalines.thumbkey.textprocessors
 
-import android.util.Log
+import android.content.Context
+import android.text.InputType
 import android.view.KeyEvent
-import android.view.inputmethod.ExtractedTextRequest
-import android.view.inputmethod.InputConnection
+import android.view.inputmethod.EditorInfo
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.dessalines.thumbkey.IMEService
-import com.dessalines.thumbkey.utils.TAG
-
-/** What the candidate bar shows. Replaced as a whole on every change so Compose sees it. */
-class JapaneseBarState(
-    /** True once the reading has been converted and 文節 are being chosen. */
-    val converting: Boolean,
-    /** The text of every 文節 while converting, so the focused one can be marked. */
-    val preview: List<String>,
-    val focus: Int,
-    val candidates: List<String>,
-    /** Index of the chosen candidate in [candidates], or -1 while still typing. */
-    val selected: Int,
-    /** Bumped on every update; lets the bar scroll back to the start for a new list. */
-    val version: Int,
-    /** Short mode label ("カナ", "SKK", "▽", ...), empty when there is nothing to show. */
-    val status: String = "",
-) {
-    companion object {
-        val EMPTY = JapaneseBarState(false, emptyList(), 0, emptyList(), -1, 0)
-    }
-}
+import com.dessalines.thumbkey.japanese.Candidate
+import com.dessalines.thumbkey.japanese.KanaKanjiConverter
+import com.dessalines.thumbkey.japanese.LearningHistory
+import com.dessalines.thumbkey.japanese.heldKana
+import com.dessalines.thumbkey.japanese.parseUserDictionary
+import com.dessalines.thumbkey.japanese.replaceEnd
+import com.dessalines.thumbkey.japanese.withLaughs
+import com.dessalines.thumbkey.japanese.youon
+import com.dessalines.thumbkey.utils.KeyAction
+import com.dessalines.thumbkey.utils.sendDownUpKeyEvent
+import java.io.FileInputStream
+import java.nio.ByteBuffer
+import java.nio.channels.FileChannel
 
 /**
- * Japanese input with kana-kanji conversion.
- *
- * Typed hiragana are held in Android's composing text (underlined). Space converts the reading,
- * splitting it into 文節; space again cycles the focused 文節's candidates. The candidate bar (see
- * JapaneseCandidateBar) shows the candidates and moves between and resizes 文節. Enter, or typing
- * more kana, confirms; backspace steps back to the reading.
- *
- * Anything that is not hiragana (katakana, punctuation, digits, ...) ends the composition and is
- * committed as typed, so the katakana layouts pass straight through.
- *
- * The dakuten key sends "゛" through here so it can edit the reading instead of committed text.
+ * Keeps typed hiragana as composing text until it's converted or committed. Space steps through
+ * the candidates, Enter confirms, and what's shown is what gets committed.
  */
-class JapaneseTextProcessor : TextProcessor {
-    private val composition = JapaneseComposition(JapaneseConverter(JapaneseDictionary))
-
-    /** Observed by the candidate bar. */
-    var bar by mutableStateOf(JapaneseBarState.EMPTY)
+object JapaneseTextProcessor : TextProcessor {
+    var candidates by mutableStateOf(emptyList<Candidate>())
+        private set
+    var selected by mutableIntStateOf(-1)
         private set
 
-    private var barVersion = 0
+    const val PREFS = "ja_settings"
+    const val PREF_AUTO_YOUON = "auto_youon"
 
-    /** Text currently held in the composing region. */
-    private var display = ""
+    const val PREF_LAUGH = "auto_laugh"
 
-    /** Cursor offset at which the composing region starts. */
-    private var base = 0
+    const val PREF_LIVE = "live_conversion"
 
-    /** Longest the composing text has been; late cursor updates may still describe an older, longer state. */
-    private var span = 0
-    private var trackCursor = true
+    /** Marks that can each be set to confirm the composition when typed, as they do by default. */
+    val PUNCTUATION = listOf("、", "。", "？", "！")
 
-    /** Typing katakana instead of hiragana (toggled with the kana key's long press, or its tap without SKK). */
-    private var katakana = false
+    fun commitOnKey(mark: String) = "commit_on_$mark"
 
-    /** SKK option from the settings. */
-    private var skkMode = false
+    const val PREF_USER_DICTIONARY = "user_dictionary"
+    const val HISTORY_PREFS = "ja_history"
 
-    /** SKK: the next kana starts a reading (▽). */
-    private var shiftArmed = false
+    private var userDictionaryText = ""
+    private var userDictionary = emptyMap<String, List<String>>()
 
-    /** SKK: the next kana is the okurigana. */
-    private var okuriArmed = false
+    private const val HISTORY_KEY = "v2"
+    private var historyText: String? = null
+    private var learned = LearningHistory()
 
-    fun setSkk(enabled: Boolean) {
-        if (enabled == skkMode) return
-        skkMode = enabled
-        shiftArmed = false
-        okuriArmed = false
-        composition.skk = enabled
-        publishBar()
+    // What was committed last, to learn which words follow which
+    private var context = ""
+
+    private var reading = ""
+
+    // Live conversion: the best candidate is in the text field although none was picked
+    private var showingConversion = false
+
+    // Set by a long press that wants a large や, ゆ or よ, for the next key only
+    private var keepNextLarge = false
+    private var converter: KanaKanjiConverter? = null
+
+    val isComposing: Boolean get() = reading.isNotEmpty()
+
+    /** The reading's last character, for the dakuten key, or null when not composing. */
+    fun composingTail(): String? = reading.takeLast(1).ifEmpty { null }
+
+    fun replaceTail(
+        ime: IMEService,
+        text: String,
+    ) = update(ime, reading.dropLast(1) + text)
+
+    /** What a long press or swipe-and-hold on a key does instead of [action], if anything. */
+    fun heldAction(
+        ime: IMEService,
+        action: KeyAction,
+    ): KeyAction? =
+        when {
+            action is KeyAction.CommitText -> heldText(ime, action.text)?.let { KeyAction.CommitText(it) }
+            action is KeyAction.ComposeLastKey && action.text == "゛" -> heldDakutenKey(ime)
+            else -> null
+        }
+
+    // Holding ゛ types ゔ, taking the place of a う or ぅ just typed
+    private fun heldDakutenKey(ime: IMEService): KeyAction {
+        val ic = ime.currentInputConnection
+        val before = composingTail() ?: ic.getTextBeforeCursor(1, 0)?.toString()
+        val vu = if (before == "ウ" || before == "ゥ") "ヴ" else "ゔ"
+        if (before !in listOf("う", "ぅ", "ウ", "ゥ")) return KeyAction.CommitText(vu)
+        if (isComposing) {
+            replaceTail(ime, vu)
+            return KeyAction.Noop
+        }
+        ic.deleteSurroundingText(1, 0)
+        return KeyAction.CommitText(vu)
     }
 
-    fun warmUp(ime: IMEService) = JapaneseDictionary.warmUp(ime)
+    private fun heldText(
+        ime: IMEService,
+        kana: String,
+    ): String? {
+        // Where a tap would shrink や, ゆ or よ, holding keeps it large. Elsewhere it shrinks it.
+        if (autoSmall(ime, kana) != null) {
+            keepNextLarge = true
+            return kana
+        }
+        return heldKana(kana)
+    }
 
-    // ---- keyboard input ---------------------------------------------------------------------
+    private fun autoSmall(
+        ime: IMEService,
+        kana: String,
+    ): String? {
+        val enabled = ime.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(PREF_AUTO_YOUON, true)
+        // Not right after picking a candidate: the next kana starts a new word
+        return if (enabled && selected < 0 && !isDirect(ime)) youon(composingTail(), kana) else null
+    }
 
     override fun handleCommitText(
         ime: IMEService,
         input: CharSequence,
     ) {
-        val ic = ime.currentInputConnection ?: return
-        JapaneseDictionary.warmUp(ime)
-        dropIfStale(ic)
-        val text = input.toString()
-
-        when {
-            text == KANA_KEY -> onKanaKey(ic, ime)
-
-            text == KANA_KEY_LONG -> toggleKatakana(ic)
-
-            text == DAKUTEN -> applyDakuten(ic)
-
-            text == " " && !composition.isEmpty -> {
-                JapaneseDictionary.awaitLoaded()
-                composition.convertOrNext()
-                render(ic)
-            }
-
-            text.length == 1 && isHiragana(text[0]) -> onKana(ic, ime, text[0])
-
-            else -> {
-                if (!composition.isEmpty) commit(ic)
-                ic.commitText(text, 1)
-                shiftArmed = false
-                okuriArmed = false
-                publishBar()
-            }
+        val keepLarge = keepNextLarge
+        keepNextLarge = false
+        val ic = ime.currentInputConnection
+        if (isDirect(ime)) {
+            handleFinishInput(ime)
+            ic.commitText(input, 1)
+            return
         }
+        val rules =
+            ime.currentKeyboardDefinition
+                ?.settings
+                ?.replacements
+                .orEmpty()
+        val isKana = input.isNotEmpty() && input.all { it in 'ぁ'..'ゖ' || it == 'ー' || it == 'ゝ' || it == 'ゞ' }
+        // Symbols that a replacement rule looks for have to stay composing too
+        val inRule = input.isNotBlank() && rules.keys.any { input.toString() in it }
+        val mark = input.toString()
+        val compose =
+            when {
+                isKana -> true
+
+                // With auto-confirm off, a mark joins the composition like a kana
+                mark in PUNCTUATION -> !confirms(ime, mark) && (isComposing || inRule)
+
+                else -> inRule
+            }
+        if (compose) {
+            val kana = (if (keepLarge) null else autoSmall(ime, input.toString())) ?: input
+            ic.beginBatchEdit()
+            if (selected >= 0) choose(ime, candidates[selected])
+            val laugh = ime.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(PREF_LAUGH, true)
+            val typed = if (laugh) withLaughs(reading, kana.toString()) else reading + kana
+            update(ime, replaceEnd(typed, rules))
+            ic.endBatchEdit()
+        } else if (input.toString() == " " && isComposing) {
+            if (candidates.isNotEmpty()) {
+                // The first press has to change something, so it skips what is already shown
+                selected = (if (selected < 0 && showingConversion) 1 else selected + 1) % candidates.size
+                val candidate = candidates[selected]
+                ic.setComposingText(candidate.surface + reading.drop(candidate.length), 1)
+            }
+        } else {
+            acceptShown(ime)
+            ic.commitText(input, 1)
+            if (mark in PUNCTUATION) context = "" // the next word starts a new phrase
+        }
+    }
+
+    private fun confirms(
+        ime: IMEService,
+        mark: String,
+    ): Boolean = ime.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(commitOnKey(mark), true)
+
+    /** Commits [candidate]; any reading it doesn't cover stays composing. */
+    fun choose(
+        ime: IMEService,
+        candidate: Candidate,
+    ) {
+        if (!isComposing) return
+        val ic = ime.currentInputConnection
+        ime.ignoreNextCursorMove()
+        learn(ime, reading.take(candidate.length), candidate.surface, 1.0)
+        context = candidate.surface
+        val rest = reading.drop(candidate.length)
+        ic.beginBatchEdit()
+        ic.commitText(candidate.surface, 1)
+        update(ime, rest)
+        ic.endBatchEdit()
+    }
+
+    /** Enter: confirms the selected candidate, or the kana as typed. False when not composing. */
+    fun handleEnter(ime: IMEService): Boolean {
+        if (!isComposing) return false
+        if (selected >= 0) {
+            choose(ime, candidates[selected])
+        } else {
+            acceptShown(ime)
+        }
+        return true
     }
 
     override fun handleKeyEvent(
         ime: IMEService,
         ev: KeyEvent,
     ) {
-        val ic = ime.currentInputConnection ?: return
-        dropIfStale(ic)
+        val down = ev.action == KeyEvent.ACTION_DOWN
+        if (down && isComposing) {
+            when (ev.keyCode) {
+                KeyEvent.KEYCODE_DEL -> {
+                    // Back to the kana first, then delete
+                    update(ime, if (selected >= 0) reading else reading.dropLast(1))
+                    return
+                }
 
-        if (composition.isEmpty) {
-            if (shiftArmed && ev.keyCode == KeyEvent.KEYCODE_DEL) {
-                shiftArmed = false
-                publishBar()
-                return
-            }
-            ic.sendKeyEvent(ev)
-            return
-        }
+                KeyEvent.KEYCODE_ENTER -> {
+                    handleEnter(ime)
+                    return
+                }
 
-        when (ev.keyCode) {
-            KeyEvent.KEYCODE_DEL -> {
-                okuriArmed = false
-                if (composition.converting) {
-                    // Back out of the conversion, keep the reading.
-                    composition.cancelConversion()
-                    render(ic)
-                } else {
-                    composition.deleteLast()
-                    if (composition.isEmpty) {
-                        ic.setComposingText("", 1)
-                        ic.finishComposingText()
-                        reset()
-                    } else {
-                        render(ic)
-                    }
+                else -> {
+                    handleFinishInput(ime)
                 }
             }
-
-            // Enter only confirms while something is being composed.
-            KeyEvent.KEYCODE_ENTER -> commit(ic)
-
-            KeyEvent.KEYCODE_DPAD_LEFT,
-            KeyEvent.KEYCODE_DPAD_RIGHT,
-            KeyEvent.KEYCODE_DPAD_UP,
-            KeyEvent.KEYCODE_DPAD_DOWN,
-            -> {
-                if (composition.converting) {
-                    if (ev.action == KeyEvent.ACTION_DOWN) {
-                        when (ev.keyCode) {
-                            KeyEvent.KEYCODE_DPAD_LEFT -> composition.moveFocus(-1)
-                            KeyEvent.KEYCODE_DPAD_RIGHT -> composition.moveFocus(1)
-                            KeyEvent.KEYCODE_DPAD_UP -> composition.step(-1)
-                            else -> composition.step(1)
-                        }
-                        render(ic)
-                    }
-                } else {
-                    commit(ic)
-                    ic.sendKeyEvent(ev)
-                }
-            }
-
-            else -> {
-                commit(ic)
-                ic.sendKeyEvent(ev)
-            }
         }
+        sendDownUpKeyEvent(ime.currentInputConnection, ev)
     }
 
     override fun handleFinishInput(ime: IMEService) {
-        if (!composition.isEmpty) commit(ime.currentInputConnection)
+        if (!isComposing) return
+        ime.currentInputConnection.finishComposingText()
+        val committed =
+            when {
+                selected >= 0 -> candidates[selected].surface
+                showingConversion -> candidates.first().surface
+                else -> reading
+            }
+        reset()
+        context = committed
     }
 
+    /** Forgets the composition without touching the text field. */
+    fun reset() {
+        context = ""
+        reading = ""
+        showingConversion = false
+        candidates = emptyList()
+        selected = -1
+    }
+
+    // IMEService.onUpdateSelection watches the cursor, which works without cursor anchor updates
     override fun handleCursorUpdate(
         ime: IMEService,
         oldSelStart: Int,
         oldSelEnd: Int,
         newSelStart: Int,
         newSelEnd: Int,
-    ) {
-        if (composition.isEmpty || !trackCursor) return
+    ) {}
 
-        // Cursor updates arrive asynchronously, so one may describe an earlier state of the
-        // composing text. Anything inside the region (or at its ends) is ours; only leaving it
-        // counts as the user moving the caret.
-        if (newSelStart == newSelEnd && newSelStart in base..(base + span)) return
+    override fun updateCursorPosition(ime: IMEService) {}
 
-        Log.d(TAG, "Japanese: cursor moved to $newSelStart, committing")
-        commit(ime.currentInputConnection)
+    // Committing what live conversion showed counts too, but less than picking a word
+    private fun acceptShown(ime: IMEService) {
+        if (showingConversion && selected < 0) learn(ime, reading, candidates.first().surface, 0.3)
+        handleFinishInput(ime)
     }
 
-    override fun updateCursorPosition(ime: IMEService) {
-        if (composition.isEmpty) syncBase(ime)
-    }
-
-    // ---- kana key, katakana, SKK ------------------------------------------------------------
-
-    /** The kana key: shift in SKK mode, katakana switch otherwise. */
-    private fun onKanaKey(
-        ic: InputConnection,
+    private fun update(
         ime: IMEService,
+        newReading: String,
     ) {
-        if (!skkMode) {
-            toggleKatakana(ic)
-            return
-        }
-        if (composition.converting) commit(ic)
-        if (composition.isEmpty) {
-            shiftArmed = !shiftArmed
-            publishBar()
-        } else if (composition.okuri == null) {
-            // Next kana is the okurigana.
-            okuriArmed = !okuriArmed
-            publishBar()
-        }
+        reading = newReading
+        selected = -1
+        candidates =
+            if (reading.isEmpty()) emptyList() else withLearned(ime, converter(ime).convert(reading, userWords(ime), history(ime)::bonus))
+        val live = ime.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(PREF_LIVE, false)
+        // A single kana is left alone, or particles would turn into kanji as they are typed
+        showingConversion = live && reading.length > 1
+        val shown = if (showingConversion) candidates.first().surface else reading
+        ime.currentInputConnection.setComposingText(shown, 1)
     }
 
-    private fun toggleKatakana(ic: InputConnection) {
-        if (!composition.isEmpty && !skkMode) commit(ic)
-        katakana = !katakana
-        publishBar()
+    // Parsed again only after an edit
+    private fun userWords(context: Context): Map<String, List<String>> {
+        val text = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(PREF_USER_DICTIONARY, "").orEmpty()
+        if (text != userDictionaryText) {
+            userDictionaryText = text
+            userDictionary = parseUserDictionary(text)
+        }
+        return userDictionary
     }
 
-    private fun onKana(
-        ic: InputConnection,
+    // Read again only when the stored text changes, such as after "forget" in the settings
+    private fun history(context: Context): LearningHistory {
+        val prefs = context.getSharedPreferences(HISTORY_PREFS, Context.MODE_PRIVATE)
+        var text = prefs.getString(HISTORY_KEY, null)
+        if (text == null) {
+            // Carry over what earlier versions stored: one word per reading
+            val old = LearningHistory()
+            prefs.all.forEach { (key, value) -> if (value is String) old.record("", key, value, 1.0) }
+            text = old.serialize()
+            prefs
+                .edit()
+                .clear()
+                .putString(HISTORY_KEY, text)
+                .apply()
+        }
+        if (text != historyText) {
+            historyText = text
+            learned = LearningHistory.parse(text)
+        }
+        return learned
+    }
+
+    private fun withLearned(
         ime: IMEService,
-        c: Char,
-    ) {
-        if (!skkMode) {
-            if (katakana) {
-                if (!composition.isEmpty) commit(ic)
-                ic.commitText(JapaneseConverter.toKatakana(c.toString()), 1)
-                return
-            }
-            if (composition.converting) commit(ic)
-            if (composition.isEmpty) syncBase(ime)
-            composition.append(c)
-            render(ic)
-            return
-        }
-
-        if (composition.converting) commit(ic)
-        if (composition.isEmpty) {
-            if (shiftArmed) {
-                shiftArmed = false
-                syncBase(ime)
-                composition.skk = true
-                composition.append(c)
-                render(ic)
-            } else {
-                val out = if (katakana) JapaneseConverter.toKatakana(c.toString()) else c.toString()
-                ic.commitText(out, 1)
-            }
-            return
-        }
-
-        if (okuriArmed) {
-            okuriArmed = false
-            composition.setOkuri(c)
-        } else {
-            composition.append(c)
-        }
-        render(ic)
-    }
-
-    // ---- candidate bar actions --------------------------------------------------------------
-
-    /** A candidate was tapped: choose it for the focused 文節, or commit it when still typing. */
-    fun onCandidateTapped(
-        ime: IMEService,
-        index: Int,
-    ) {
-        val ic = ime.currentInputConnection ?: return
-        dropIfStale(ic)
-        if (composition.isEmpty) return
-
-        if (composition.converting) {
-            composition.select(index)
-            if (composition.atLastSegment) {
-                commit(ic)
-            } else {
-                composition.moveFocus(1)
-                render(ic)
-            }
-        } else {
-            val text = composition.suggestions().getOrNull(index) ?: return
-            ic.commitText(text, 1)
-            reset()
-        }
-    }
-
-    fun onMoveFocus(
-        ime: IMEService,
-        delta: Int,
-    ) {
-        val ic = ime.currentInputConnection ?: return
-        composition.moveFocus(delta)
-        render(ic)
-    }
-
-    fun onResize(
-        ime: IMEService,
-        delta: Int,
-    ) {
-        val ic = ime.currentInputConnection ?: return
-        composition.resize(delta)
-        render(ic)
-    }
-
-    // ---- internals --------------------------------------------------------------------------
-
-    private fun applyDakuten(ic: InputConnection) {
-        if (composition.converting) return
-
-        if (!composition.isEmpty) {
-            val last = composition.lastChar() ?: return
-            val next = DAKUTEN_NEXT[last] ?: return
-            composition.replaceLast(next)
-            render(ic)
-            return
-        }
-
-        // Nothing being composed: edit the character already in the field, like the other layouts.
-        val before = ic.getTextBeforeCursor(1, 0)?.firstOrNull() ?: return
-        val next = DAKUTEN_NEXT[before] ?: return
-        ic.deleteSurroundingText(1, 0)
-        ic.commitText(next.toString(), 1)
-    }
-
-    /** Shows the composition in the field and refreshes the bar. */
-    private fun render(ic: InputConnection) {
-        if (composition.isEmpty) {
-            reset()
-            return
-        }
-        display = composition.display
-        if (display.length > span) span = display.length
-        ic.setComposingText(display, 1)
-        publishBar()
-    }
-
-    private fun status(): String {
-        val parts = ArrayList<String>()
-        if (skkMode) parts.add("SKK")
-        if (katakana) parts.add("カナ")
-        if (!composition.isEmpty) {
-            if (skkMode) parts.add(if (composition.okuri != null || okuriArmed) "▽*" else "▽")
-        } else if (shiftArmed) {
-            parts.add("▽")
-        }
-        return parts.joinToString(" ")
-    }
-
-    private fun publishBar() {
-        bar =
-            if (composition.isEmpty) {
-                JapaneseBarState(false, emptyList(), 0, emptyList(), -1, ++barVersion, status())
-            } else {
-                JapaneseBarState(
-                    converting = composition.converting,
-                    preview = if (composition.converting) composition.segments.map { it.text } else emptyList(),
-                    focus = composition.focus,
-                    candidates = composition.barCandidates(),
-                    selected = if (composition.converting) composition.segments[composition.focus].selected else -1,
-                    version = ++barVersion,
-                    status = status(),
-                )
-            }
-    }
-
-    /** Keeps whatever is shown and ends the composition. */
-    private fun commit(ic: InputConnection?) {
-        ic?.finishComposingText()
-        reset()
-    }
-
-    private fun reset() {
-        composition.clear()
-        display = ""
-        span = 0
-        okuriArmed = false
-        publishBar()
-    }
-
-    /**
-     * If the field no longer holds our composing text (an app cleared it after Send, say), forget
-     * the composition instead of writing the old text back.
-     */
-    private fun dropIfStale(ic: InputConnection) {
-        if (composition.isEmpty) return
-        // Some editors (Flutter, custom views, ...) can't report the text; with nothing to compare
-        // against, trust our own state rather than throwing the composition away.
-        val before = ic.getTextBeforeCursor(display.length, 0)?.toString() ?: return
-        if (before != display) {
-            Log.d(TAG, "Japanese: field changed under the composition, dropping it")
-            reset()
-        }
-    }
-
-    private fun syncBase(ime: IMEService) {
-        val extracted = ime.currentInputConnection?.getExtractedText(ExtractedTextRequest(), 0)
-        if (extracted == null || extracted.selectionStart < 0) {
-            // Editor can't report the caret; stop second-guessing cursor updates.
-            trackCursor = false
-        } else {
-            trackCursor = true
-            // selectionStart is relative to the extracted text, which may be only a window of the
-            // field (long text, WebView, ...). Cursor updates are absolute, so add the offset.
-            base = extracted.startOffset + extracted.selectionStart
-        }
-    }
-
-    private fun isHiragana(c: Char): Boolean = c in 'ぁ'..'ゖ' || c == 'ー'
-
-    companion object {
-        private const val DAKUTEN = "゛"
-
-        /** Sent by the kana key's tap and long press; never typed into a field. */
-        const val KANA_KEY = "\uE000"
-        const val KANA_KEY_LONG = "\uE001"
-
-        // Same steps as the dakuten key in the layouts before this processor
-        // (か → が → ゕ, つ → っ → づ, は → ば → ぱ, ...).
-        private val DAKUTEN_FORWARD: Map<Char, Char> =
-            mapOf(
-                'あ' to 'ぁ',
-                'い' to 'ぃ',
-                'う' to 'ぅ',
-                'え' to 'ぇ',
-                'お' to 'ぉ',
-                'ぅ' to 'ゔ',
-                'か' to 'が',
-                'き' to 'ぎ',
-                'く' to 'ぐ',
-                'け' to 'げ',
-                'こ' to 'ご',
-                'が' to 'ゕ',
-                'げ' to 'ゖ',
-                'さ' to 'ざ',
-                'し' to 'じ',
-                'す' to 'ず',
-                'せ' to 'ぜ',
-                'そ' to 'ぞ',
-                'た' to 'だ',
-                'ち' to 'ぢ',
-                'つ' to 'っ',
-                'て' to 'で',
-                'と' to 'ど',
-                'っ' to 'づ',
-                'は' to 'ば',
-                'ひ' to 'び',
-                'ふ' to 'ぶ',
-                'へ' to 'べ',
-                'ほ' to 'ぼ',
-                'ば' to 'ぱ',
-                'び' to 'ぴ',
-                'ぶ' to 'ぷ',
-                'べ' to 'ぺ',
-                'ぼ' to 'ぽ',
-                'や' to 'ゃ',
-                'ゆ' to 'ゅ',
-                'よ' to 'ょ',
-                'わ' to 'ゎ',
-                'ゝ' to 'ゞ',
-                'ア' to 'ァ',
-                'イ' to 'ィ',
-                'ウ' to 'ゥ',
-                'エ' to 'ェ',
-                'オ' to 'ォ',
-                'ゥ' to 'ヴ',
-                'カ' to 'ガ',
-                'キ' to 'ギ',
-                'ク' to 'グ',
-                'ケ' to 'ゲ',
-                'コ' to 'ゴ',
-                'ガ' to 'ヵ',
-                'ゲ' to 'ヶ',
-                'サ' to 'ザ',
-                'シ' to 'ジ',
-                'ス' to 'ズ',
-                'セ' to 'ゼ',
-                'ソ' to 'ゾ',
-                'タ' to 'ダ',
-                'チ' to 'ヂ',
-                'ツ' to 'ッ',
-                'テ' to 'デ',
-                'ト' to 'ド',
-                'ッ' to 'ヅ',
-                'ハ' to 'バ',
-                'ヒ' to 'ビ',
-                'フ' to 'ブ',
-                'ヘ' to 'ベ',
-                'ホ' to 'ボ',
-                'バ' to 'パ',
-                'ビ' to 'ピ',
-                'ブ' to 'プ',
-                'ベ' to 'ペ',
-                'ボ' to 'ポ',
-                'ヤ' to 'ャ',
-                'ユ' to 'ュ',
-                'ヨ' to 'ョ',
-                'ワ' to 'ヷ',
-                'ヰ' to 'ヸ',
-                'ヱ' to 'ヹ',
-                'ヲ' to 'ヺ',
-                'ヷ' to 'ヮ',
-                'ヽ' to 'ヾ',
-            )
-
-        // The last form of each chain wraps back to its first (ぱ → は, づ → つ, ...).
-        private val DAKUTEN_NEXT: Map<Char, Char> =
-            DAKUTEN_FORWARD +
-                (DAKUTEN_FORWARD.keys - DAKUTEN_FORWARD.values.toSet()).associate { head ->
-                    var c = head
-                    while (DAKUTEN_FORWARD.containsKey(c)) c = DAKUTEN_FORWARD.getValue(c)
-                    c to head
+        converted: List<Candidate>,
+    ): List<Candidate> {
+        val history = history(ime)
+        val whole = history.ranked(reading, context).map { Candidate(it, reading.length) }
+        // Among candidates for the start of the reading, learned words move up within their length
+        val rest =
+            converted
+                .groupBy { it.length }
+                .flatMap { (length, group) ->
+                    if (length == reading.length) return@flatMap group
+                    val order = history.ranked(reading.take(length), context)
+                    group.sortedBy { order.indexOf(it.surface).let { i -> if (i < 0) order.size else i } }
                 }
+        return (whole + rest).distinct()
     }
-}
 
-/** One processor shared by every Japanese layout, so a composition survives switching between them. */
-val JAPANESE_TEXT_PROCESSOR = JapaneseTextProcessor()
+    private fun learn(
+        ime: IMEService,
+        key: String,
+        surface: String,
+        weight: Double,
+    ) {
+        val options = ime.currentInputEditorInfo?.imeOptions ?: 0
+        // The flag is a constant, so older versions of Android just never set it
+        if (options and EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING != 0) return
+        val history = history(ime)
+        history.record(context, key, surface, weight)
+        val text = history.serialize()
+        historyText = text
+        ime
+            .getSharedPreferences(HISTORY_PREFS, Context.MODE_PRIVATE)
+            .edit()
+            .putString(HISTORY_KEY, text)
+            .apply()
+    }
+
+    // Password fields, terminals and the keyboard's own search fields get the keys as typed
+    private fun isDirect(ime: IMEService): Boolean {
+        if (ime.isInputRedirected) return true
+        val type = ime.currentInputEditorInfo?.inputType ?: return false
+        val variation = type and InputType.TYPE_MASK_VARIATION
+        return type == InputType.TYPE_NULL ||
+            (
+                type and InputType.TYPE_MASK_CLASS == InputType.TYPE_CLASS_TEXT &&
+                    (
+                        variation == InputType.TYPE_TEXT_VARIATION_PASSWORD ||
+                            variation == InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD ||
+                            variation == InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD
+                    )
+            )
+    }
+
+    private fun converter(context: Context): KanaKanjiConverter =
+        converter ?: KanaKanjiConverter(map(context, "ja/dict.bin"), map(context, "ja/connection.bin"))
+            .also { converter = it }
+
+    // Memory-mapped, so the dictionary takes no heap. Needs the assets stored uncompressed.
+    private fun map(
+        context: Context,
+        name: String,
+    ): ByteBuffer =
+        context.assets.openFd(name).use { fd ->
+            FileInputStream(fd.fileDescriptor).use {
+                it.channel.map(FileChannel.MapMode.READ_ONLY, fd.startOffset, fd.length)
+            }
+        }
+}

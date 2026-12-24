@@ -2,7 +2,7 @@
 
 package com.dessalines.thumbkey.keyboards
 
-import com.dessalines.thumbkey.textprocessors.JAPANESE_TEXT_PROCESSOR
+import com.dessalines.thumbkey.textprocessors.JapaneseTextProcessor
 import com.dessalines.thumbkey.utils.*
 import com.dessalines.thumbkey.utils.ColorVariant.*
 import com.dessalines.thumbkey.utils.FontSizeVariant.*
@@ -37,7 +37,7 @@ val KB_JA_KANA_THUMBKEY_HIRAGANA =
                     left = KeyC("せ"),
                     bottom = KeyC("そ"),
                 ),
-                JA_KANA_KEY_ITEM,
+                EMOJI_KEY_ITEM,
             ),
             listOf(
                 KeyItemC(
@@ -124,7 +124,7 @@ val KB_JA_KANA_THUMBKEY_HIRAGANA =
                     center =
                         KeyC(
                             display = KeyDisplay.TextDisplay("゛小"),
-                            action = CommitText("゛"),
+                            action = ComposeLastKey("゛"),
                             size = LARGE,
                         ),
                     swipeType = FOUR_WAY_CROSS,
@@ -166,7 +166,7 @@ val KB_JA_KANA_THUMBKEY_KATAKANA =
                     left = KeyC("セ"),
                     bottom = KeyC("ソ"),
                 ),
-                JA_KANA_KEY_ITEM,
+                EMOJI_KEY_ITEM,
             ),
             listOf(
                 KeyItemC(
@@ -253,7 +253,7 @@ val KB_JA_KANA_THUMBKEY_KATAKANA =
                     center =
                         KeyC(
                             display = KeyDisplay.TextDisplay("゛小"),
-                            action = CommitText("゛"),
+                            action = ComposeLastKey("゛"),
                             size = LARGE,
                         ),
                     swipeType = FOUR_WAY_CROSS,
@@ -276,8 +276,5 @@ val KB_JA_KANA_THUMBKEY: KeyboardDefinition =
                 shifted = KB_JA_KANA_THUMBKEY_KATAKANA,
                 numeric = NUMERIC_KEYBOARD,
             ),
-        settings =
-            KeyboardDefinitionSettings(
-                textProcessor = JAPANESE_TEXT_PROCESSOR,
-            ),
+        settings = KeyboardDefinitionSettings(textProcessor = JapaneseTextProcessor),
     )

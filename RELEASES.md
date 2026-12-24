@@ -1,3 +1,111 @@
+## What's Changed in 6.1.1
+
+- fix: don't crash when requesting cursor updates without an input connection by @amozeo in [#2143](https://github.com/dessalines/thumb-key/pull/2143)
+- Update animation text color to match color guidelines. by @CyberGlitch in [#2142](https://github.com/dessalines/thumb-key/pull/2142)
+- Fix #2075: declare package visibility for input methods by @Sasuchisama in [#2135](https://github.com/dessalines/thumb-key/pull/2135)
+
+## New Contributors
+
+- @Sasuchisama made their first contribution in [#2135](https://github.com/dessalines/thumb-key/pull/2135)
+
+**Full Changelog**: https://github.com/dessalines/thumb-key/compare/6.1.0...6.1.1
+
+## What's Changed in 6.1.0
+
+- Make the emoji picker's search field smaller by @KraXen72 in [#2133](https://github.com/dessalines/thumb-key/pull/2133)
+- Show typed text on watches with the fullscreen editor by @amozeo in [#2103](https://github.com/dessalines/thumb-key/pull/2103)
+- Make NormalizeLastKey available in key-modification YAML configs by @mvanhorn in [#2119](https://github.com/dessalines/thumb-key/pull/2119)
+- fix: disable auto-shift on toki pona sitelen emoji layout by @mvanhorn in [#2132](https://github.com/dessalines/thumb-key/pull/2132)
+- Add english slovenčina hyper layout by @KraXen72 in [#2122](https://github.com/dessalines/thumb-key/pull/2122)
+
+## New Contributors
+
+- @amozeo made their first contribution in [#2103](https://github.com/dessalines/thumb-key/pull/2103)
+
+**Full Changelog**: https://github.com/dessalines/thumb-key/compare/6.0.0...6.1.0
+
+## What's Changed in 6.0.0
+
+- Configure KeyboardKey to not get default system interaction sounds by @CyberGlitch in [#2117](https://github.com/dessalines/thumb-key/pull/2117)
+- Add search to the emoji picker and clipboard history by @Toldry in [#2107](https://github.com/dessalines/thumb-key/pull/2107)
+- fix: send paired ACTION_DOWN and ACTION_UP key events by @inrumi in [#2110](https://github.com/dessalines/thumb-key/pull/2110)
+- fix: auto-capitalize lone 'i' after start of text, newlines, and opening punctuation by @inrumi in [#2111](https://github.com/dessalines/thumb-key/pull/2111)
+- fix: bound selection lookups and guard inactive selections by @inrumi in [#2109](https://github.com/dessalines/thumb-key/pull/2109)
+- fix: ignore sensitive clipboard items and stop logging user input by @inrumi in [#2108](https://github.com/dessalines/thumb-key/pull/2108)
+- Add floating mode, keyboard opacity, key animations, and swipe trail by @inrumi in [#2101](https://github.com/dessalines/thumb-key/pull/2101)
+- Key "hitbox deadzones" fix by @CyberGlitch in [#2102](https://github.com/dessalines/thumb-key/pull/2102)
+- Launch FUTO and other voice IMEs from the mic swipe by @mvanhorn in [#2092](https://github.com/dessalines/thumb-key/pull/2092)
+
+## New Contributors
+
+- @inrumi made their first contribution in [#2110](https://github.com/dessalines/thumb-key/pull/2110)
+
+**Full Changelog**: https://github.com/dessalines/thumb-key/compare/pr-1-screenshots...6.0.0
+
+## What's Changed in pr-1-screenshots
+
+- Update keyboard position cycle order in Utils.kt by @CyberGlitch in [#2089](https://github.com/dessalines/thumb-key/pull/2089)
+
+## New Contributors
+
+- @CyberGlitch made their first contribution in [#2089](https://github.com/dessalines/thumb-key/pull/2089)
+
+**Full Changelog**: https://github.com/dessalines/thumb-key/compare/5.1.22...pr-1-screenshots
+
+## What's Changed in 5.1.22
+
+- Add README example that adds compose combo key by @matthijskooijman in [#2084](https://github.com/dessalines/thumb-key/pull/2084)
+- Adding de_4x3_symnum by @dessalines in [#2077](https://github.com/dessalines/thumb-key/pull/2077)
+
+## New Contributors
+
+- @matthijskooijman made their first contribution in [#2084](https://github.com/dessalines/thumb-key/pull/2084)
+
+**Full Changelog**: https://github.com/dessalines/thumb-key/compare/5.1.21...5.1.22
+
+## What's Changed in 5.1.21
+
+- Hindi extended: Add Dandas, remove duplicated pipe by @salsifis in [#2072](https://github.com/dessalines/thumb-key/pull/2072)
+- Add Up and Down key actions to key modifications by @saimskywalker in [#2070](https://github.com/dessalines/thumb-key/pull/2070)
+- Prevent sketch hints from resizing the drawing pad by @mvanhorn in [#2066](https://github.com/dessalines/thumb-key/pull/2066)
+- Add bangla thumb-key avro layout (Avro phonetic transliteration) by @Nyctophilia58 in [#2064](https://github.com/dessalines/thumb-key/pull/2064)
+- Delete apostrophe before Chandrabindu in Devanagari extended layout by @salsifis in [#2065](https://github.com/dessalines/thumb-key/pull/2065)
+
+## New Contributors
+
+- @saimskywalker made their first contribution in [#2070](https://github.com/dessalines/thumb-key/pull/2070)
+- @Nyctophilia58 made their first contribution in [#2064](https://github.com/dessalines/thumb-key/pull/2064)
+
+**Full Changelog**: https://github.com/dessalines/thumb-key/compare/5.1.20...5.1.21
+
+## What's Changed in 5.1.20
+
+- Add ToggleHideLetters as a key modification action by @Xander-AJ in [#2062](https://github.com/dessalines/thumb-key/pull/2062)
+- Restore Android IME settings entry by @mvanhorn in [#2060](https://github.com/dessalines/thumb-key/pull/2060)
+- Match layout search against the layout title by @Xander-AJ in [#2055](https://github.com/dessalines/thumb-key/pull/2055)
+- Remove freedroidwarn by @dessalines in [#2051](https://github.com/dessalines/thumb-key/pull/2051)
+
+## New Contributors
+
+- @Xander-AJ made their first contribution in [#2062](https://github.com/dessalines/thumb-key/pull/2062)
+
+**Full Changelog**: https://github.com/dessalines/thumb-key/compare/5.1.19...5.1.20
+
+## What's Changed in 5.1.19
+
+- Add Theme Magma by @DavidAJL in [#2050](https://github.com/dessalines/thumb-key/pull/2050)
+- Add an input method switching mode setting by @lightrush in [#2041](https://github.com/dessalines/thumb-key/pull/2041)
+- Override the caps-lock legend from key modifications by @mvanhorn in [#2039](https://github.com/dessalines/thumb-key/pull/2039)
+- Spell keyboard layout identifiers ThumbKey by @mvanhorn in [#2033](https://github.com/dessalines/thumb-key/pull/2033)
+
+## New Contributors
+
+- @DavidAJL made their first contribution in [#2050](https://github.com/dessalines/thumb-key/pull/2050)
+- @lightrush made their first contribution in [#2041](https://github.com/dessalines/thumb-key/pull/2041)
+- @mvanhorn made their first contribution in [#2039](https://github.com/dessalines/thumb-key/pull/2039)
+
+**Full Changelog**: https://github.com/dessalines/thumb-key/compare/5.1.18...5.1.19
+
 ## What's Changed in 5.1.18
 
 - Add sketch mode by @Toldry in [#2023](https://github.com/dessalines/thumb-key/pull/2023)
@@ -2054,11 +2162,11 @@
 - Create ThumbKeyJAv1Katakana.kt by @K0baU
 - Update ThumbKeyJAv1Hiragana.kt by @K0baU
 - Update ThumbKeyJAv1Hiragana.kt by @K0baU
-- Update ThumbKeyJAv1Hiragana.kt
-- Update ThumbKeyJAv1Hiragana.kt
-- Update ThumbKeyJAv1Hiragana.kt
-- Rename ThumbKeyJAv1.kt to ThumbKeyJAv1Hiragana.kt
-- Create ThumbKeyJAv1.kt
+- Update ThumbKeyJAv1Hiragana.kt by @K0baU
+- Update ThumbKeyJAv1Hiragana.kt by @K0baU
+- Update ThumbKeyJAv1Hiragana.kt by @K0baU
+- Rename ThumbKeyJAv1.kt to ThumbKeyJAv1Hiragana.kt by @K0baU
+- Create ThumbKeyJAv1.kt by @K0baU
 - French keymap by @dessalines in [#257](https://github.com/dessalines/thumb-key/pull/257)
 - T symbol fix by @dessalines in [#266](https://github.com/dessalines/thumb-key/pull/266)
 - Merge branch 'main' into T_symbol_fix by @dessalines

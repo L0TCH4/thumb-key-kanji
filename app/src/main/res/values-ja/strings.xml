@@ -92,6 +92,17 @@
     <string name="done">完了</string>
     <string name="database_backed_up">データベースがバックアップされました。</string>
     <string name="backup_and_restore">バックアップと復元</string>
-    <string name="japanese_skk_enable">SKKモード（日本語）</string>
-    <string name="japanese_skk_description">カナキーがSKKのシフトキーになります。シフト＋かなで読み開始、読みの途中でもう一度押すと送り仮名</string>
+    <string name="ja_auto_youon">拗音の自動小文字化</string>
+    <string name="ja_auto_youon_description">い段のかなの後の「や・ゆ・よ」を小さくします。長押しすると大きいままになります。</string>
+    <string name="ja_laugh">「わわわ」を「www」に変換</string>
+    <string name="ja_laugh_description">わを3回以上続けて打つと w になります。</string>
+    <string name="long_press_time">長押しの時間: %1$s ミリ秒</string>
+    <string name="ja_live">ライブ変換</string>
+    <string name="ja_live_description">入力しながら自動で漢字に変換します。</string>
+    <string name="ja_commit_on">「%1$s」で自動確定</string>
+    <string name="ja_commit_on_description">%1$s を打つと、未確定の文字を確定します。</string>
+    <string name="ja_dictionary">ユーザー辞書</string>
+    <string name="ja_dictionary_description">自分の単語を追加・修正・削除します。</string>
+    <string name="ja_dictionary_help">1行に1語:「よみ 単語」</string>
+    <string name="ja_clear_history">学習した変換をすべて消去</string>
 </resources>

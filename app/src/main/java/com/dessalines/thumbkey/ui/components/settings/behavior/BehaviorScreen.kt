@@ -1,5 +1,6 @@
 package com.dessalines.thumbkey.ui.components.settings.behavior
 
+import android.content.Context
 import android.util.Log
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
@@ -31,9 +32,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.livedata.observeAsState
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
@@ -47,7 +50,6 @@ import com.dessalines.thumbkey.db.DEFAULT_CLOCKWISE_DRAG_ACTION
 import com.dessalines.thumbkey.db.DEFAULT_COUNTERCLOCKWISE_DRAG_ACTION
 import com.dessalines.thumbkey.db.DEFAULT_DRAG_RETURN_ENABLED
 import com.dessalines.thumbkey.db.DEFAULT_GHOST_KEYS_ENABLED
-import com.dessalines.thumbkey.db.DEFAULT_JAPANESE_SKK_ENABLED
 import com.dessalines.thumbkey.db.DEFAULT_MIN_SWIPE_LENGTH
 import com.dessalines.thumbkey.db.DEFAULT_SLIDE_BACKSPACE_DEADZONE_ENABLED
 import com.dessalines.thumbkey.db.DEFAULT_SLIDE_CURSOR_MOVEMENT_MODE
@@ -58,7 +60,11 @@ import com.dessalines.thumbkey.db.DEFAULT_SLIDE_SPACEBAR_DEADZONE_ENABLED
 import com.dessalines.thumbkey.db.DEFAULT_SPACEBAR_MULTITAPS
 import com.dessalines.thumbkey.db.DEFAULT_SWITCH_IME_MODE
 import com.dessalines.thumbkey.db.DEFAULT_SWITCH_TO_LETTERS_AFTER_SPACE
+import com.dessalines.thumbkey.textprocessors.JapaneseTextProcessor
 import com.dessalines.thumbkey.ui.components.common.TestOutTextField
+import com.dessalines.thumbkey.ui.components.keyboard.LONG_PRESS_KEY
+import com.dessalines.thumbkey.ui.components.keyboard.LONG_PRESS_PREFS
+import com.dessalines.thumbkey.ui.components.keyboard.longPressMillis
 import com.dessalines.thumbkey.ui.components.settings.about.SettingsDivider
 import com.dessalines.thumbkey.utils.CircularDragAction
 import com.dessalines.thumbkey.utils.CursorAccelerationMode
@@ -106,7 +112,6 @@ fun BehaviorScreen(
     var counterclockwiseDragActionState =
         CircularDragAction.entries[settings?.counterclockwiseDragAction ?: DEFAULT_COUNTERCLOCKWISE_DRAG_ACTION]
     var ghostKeysEnabledState = (settings?.ghostKeysEnabled ?: DEFAULT_GHOST_KEYS_ENABLED).toBool()
-    var japaneseSkkEnabledState = (settings?.japaneseSkkEnabled ?: DEFAULT_JAPANESE_SKK_ENABLED).toBool()
     var slideHoldEnabledState = (settings?.slideHoldEnabled ?: DEFAULT_SLIDE_HOLD_ENABLED).toBool()
     var switchImeModeState = ImeSwitchMode.entries[settings?.switchImeMode ?: DEFAULT_SWITCH_IME_MODE]
 
@@ -136,7 +141,6 @@ fun BehaviorScreen(
                 ghostKeysEnabled = ghostKeysEnabledState.toInt(),
                 slideHoldEnabled = slideHoldEnabledState.toInt(),
                 switchImeMode = switchImeModeState.ordinal,
-                japaneseSkkEnabled = japaneseSkkEnabledState.toInt(),
             ),
         )
     }
@@ -174,6 +178,31 @@ fun BehaviorScreen(
                                 contentDescription = null,
                             )
                         },
+                    )
+                    LongPressPreference()
+                    UserDictionaryPreference()
+                    JapanesePreference(
+                        JapaneseTextProcessor.PREF_AUTO_YOUON,
+                        stringResource(R.string.ja_auto_youon),
+                        stringResource(R.string.ja_auto_youon_description),
+                    )
+                    JapanesePreference(
+                        JapaneseTextProcessor.PREF_LIVE,
+                        stringResource(R.string.ja_live),
+                        stringResource(R.string.ja_live_description),
+                        default = false,
+                    )
+                    JapaneseTextProcessor.PUNCTUATION.forEach { mark ->
+                        JapanesePreference(
+                            JapaneseTextProcessor.commitOnKey(mark),
+                            stringResource(R.string.ja_commit_on, mark),
+                            stringResource(R.string.ja_commit_on_description, mark),
+                        )
+                    }
+                    JapanesePreference(
+                        JapaneseTextProcessor.PREF_LAUGH,
+                        stringResource(R.string.ja_laugh),
+                        stringResource(R.string.ja_laugh_description),
                     )
                     SwitchPreference(
                         value = spacebarMultiTapsState,
@@ -465,25 +494,6 @@ fun BehaviorScreen(
                             )
                         },
                     )
-                    SwitchPreference(
-                        value = japaneseSkkEnabledState,
-                        onValueChange = {
-                            japaneseSkkEnabledState = it
-                            updateBehavior()
-                        },
-                        title = {
-                            Text(stringResource(R.string.japanese_skk_enable))
-                        },
-                        summary = {
-                            Text(stringResource(R.string.japanese_skk_description))
-                        },
-                        icon = {
-                            Icon(
-                                imageVector = Icons.Outlined.Keyboard,
-                                contentDescription = stringResource(R.string.japanese_skk_enable),
-                            )
-                        },
-                    )
                     SettingsDivider()
                     ListPreference(
                         type = ListPreferenceType.DROPDOWN_MENU,
@@ -514,5 +524,54 @@ fun BehaviorScreen(
                 }
             }
         },
+    )
+}
+
+// Kept in its own preferences file, which spares the app database a migration
+@Composable
+private fun JapanesePreference(
+    key: String,
+    title: String,
+    summary: String,
+    default: Boolean = true,
+) {
+    val context = LocalContext.current
+    val prefs = remember { context.getSharedPreferences(JapaneseTextProcessor.PREFS, Context.MODE_PRIVATE) }
+    var enabled by remember { mutableStateOf(prefs.getBoolean(key, default)) }
+
+    SwitchPreference(
+        value = enabled,
+        onValueChange = {
+            enabled = it
+            prefs.edit().putBoolean(key, it).apply()
+        },
+        title = { Text(title) },
+        summary = { Text(summary) },
+        icon = { Icon(imageVector = Icons.Outlined.Abc, contentDescription = null) },
+    )
+}
+
+@Composable
+private fun LongPressPreference() {
+    val context = LocalContext.current
+    val prefs = remember { context.getSharedPreferences(LONG_PRESS_PREFS, Context.MODE_PRIVATE) }
+    val system =
+        android.view.ViewConfiguration
+            .getLongPressTimeout()
+            .toLong()
+    var value by remember { mutableStateOf(longPressMillis(context, system).toFloat()) }
+    var sliderValue by remember { mutableStateOf(value) }
+
+    SliderPreference(
+        value = value,
+        sliderValue = sliderValue,
+        onValueChange = {
+            value = it
+            prefs.edit().putLong(LONG_PRESS_KEY, it.toLong()).apply()
+        },
+        onSliderValueChange = { sliderValue = it },
+        valueRange = 100f..1000f,
+        title = { Text(stringResource(R.string.long_press_time, sliderValue.toInt().toString())) },
+        icon = { Icon(imageVector = Icons.Outlined.Swipe, contentDescription = null) },
     )
 }

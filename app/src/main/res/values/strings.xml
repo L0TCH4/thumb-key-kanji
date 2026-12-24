@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name" translatable="false">Thumb-Key</string>
+    <string name="app_name" translatable="false">Thumb-Key 漢字</string>
     <string name="settings">Settings</string>
     <string name="system">System</string>
     <string name="light">Light</string>
@@ -16,10 +16,12 @@
     <string name="high_contrast">High contrast</string>
     <string name="high_contrast_colorful">High contrast colorful</string>
     <string name="ancom">Anarcho-Communist colors</string>
+    <string name="magma">Magma</string>
     <string name="center">Center</string>
     <string name="right">Right</string>
     <string name="left">Left</string>
     <string name="dual">Dual</string>
+    <string name="floating">Floating</string>
     <string name="about">About</string>
     <string name="whats_new">What\'s new</string>
     <string name="version">Version %1$s</string>
@@ -165,8 +167,38 @@
     <string name="sketch_search_hint">Search</string>
     <string name="sketch_clear_search">Clear search</string>
     <string name="sketch_no_matches">No candidates match</string>
+    <string name="search_back">Back</string>
+    <string name="emoji_search_hint">Search emoji</string>
+    <string name="emoji_search_no_matches">No emoji match</string>
+    <string name="clipboard_search_hint">Search clipboard</string>
+    <string name="clipboard_search_no_matches">No clips match</string>
     <string name="handwriting_recognition">Handwriting recognition</string>
     <string name="handwriting_recognition_summary">Sketch mode recognizes characters with glyphsketch, on the device.</string>
-    <string name="japanese_skk_enable">SKK mode (Japanese)</string>
-    <string name="japanese_skk_description">Kana key becomes the SKK shift key: shift + kana starts a reading, shift again marks okurigana</string>
+    <string name="keyboard_opacity">Keyboard opacity: %1$s%%</string>
+    <string name="floating_handle_position">Floating handlebar position</string>
+    <string name="bottom">Bottom</string>
+    <string name="top">Top</string>
+    <string name="floating_drag_handle">Drag to move keyboard</string>
+    <string name="key_animation">Key animation</string>
+    <string name="key_animation_slide_from_top">Slide from top</string>
+    <string name="key_animation_slide_from_bottom">Slide from bottom</string>
+    <string name="key_animation_slide_from_left">Slide from left</string>
+    <string name="key_animation_slide_from_right">Slide from right</string>
+    <string name="key_animation_fade">Fade in</string>
+    <string name="key_animation_from_origin">From key position</string>
+    <string name="swipe_trail">Swipe trail</string>
+    <string name="swipe_trail_summary">Show a trail while swiping across keys</string>
+    <string name="ja_auto_youon">Japanese: automatic small ゃゅょ</string>
+    <string name="ja_auto_youon_description">After an い-row kana, や・ゆ・よ become small. Long press to keep them large.</string>
+    <string name="ja_laugh">Japanese: わわわ to www</string>
+    <string name="ja_laugh_description">Three or more わ in a row become w</string>
+    <string name="long_press_time">Long press time: %1$s ms</string>
+    <string name="ja_live">Japanese: live conversion</string>
+    <string name="ja_live_description">Convert to kanji while typing</string>
+    <string name="ja_commit_on">Japanese: confirm on %1$s</string>
+    <string name="ja_commit_on_description">Typing %1$s confirms the text being composed</string>
+    <string name="ja_dictionary">Japanese user dictionary</string>
+    <string name="ja_dictionary_description">Add, change or remove your own words</string>
+    <string name="ja_dictionary_help">One word per line: reading, space, word</string>
+    <string name="ja_clear_history">Forget learned conversions</string>
 </resources>

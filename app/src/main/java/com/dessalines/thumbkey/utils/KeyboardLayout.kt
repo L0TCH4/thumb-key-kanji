@@ -4,6 +4,7 @@ import com.dessalines.thumbkey.keyboards.KB_AR_THUMBKEY_LEVANT
 import com.dessalines.thumbkey.keyboards.KB_BG_MESSAGEASE_PHONETIC_SYMBOLS
 import com.dessalines.thumbkey.keyboards.KB_BG_THUMBKEY_SYMBOLS
 import com.dessalines.thumbkey.keyboards.KB_BN_THUMBKEY
+import com.dessalines.thumbkey.keyboards.KB_BN_THUMBKEY_AVRO
 import com.dessalines.thumbkey.keyboards.KB_BR_FR_THUMBKEY
 import com.dessalines.thumbkey.keyboards.KB_BR_FR_THUMBKEY_COMPOSE
 import com.dessalines.thumbkey.keyboards.KB_BR_FR_THUMBKEY_V3
@@ -21,6 +22,7 @@ import com.dessalines.thumbkey.keyboards.KB_DE_MESSAGEASE_LEFT_INVERTED_NUMPAD
 import com.dessalines.thumbkey.keyboards.KB_DE_MESSAGEASE_SYMBOLS
 import com.dessalines.thumbkey.keyboards.KB_DE_NORDIC_MESSAGEASE
 import com.dessalines.thumbkey.keyboards.KB_DE_THUMBKEY
+import com.dessalines.thumbkey.keyboards.KB_DE_THUMBKEY_4x3_SYMNUM
 import com.dessalines.thumbkey.keyboards.KB_DE_THUMBKEY_MULTILINGUAL
 import com.dessalines.thumbkey.keyboards.KB_DE_THUMBKEY_SYMBOLS
 import com.dessalines.thumbkey.keyboards.KB_DE_THUMBKEY_SYMNUM
@@ -82,6 +84,7 @@ import com.dessalines.thumbkey.keyboards.KB_EN_RO_HYPER
 import com.dessalines.thumbkey.keyboards.KB_EN_RO_HYPER_SPACE
 import com.dessalines.thumbkey.keyboards.KB_EN_RO_THUMBKEY
 import com.dessalines.thumbkey.keyboards.KB_EN_RSINOA
+import com.dessalines.thumbkey.keyboards.KB_EN_SK_HYPER
 import com.dessalines.thumbkey.keyboards.KB_EN_SK_THUMBKEY
 import com.dessalines.thumbkey.keyboards.KB_EN_SV_THUMBKEY_PROGRAMMING
 import com.dessalines.thumbkey.keyboards.KB_EN_SYMBOLS_NUMBERS_ARROWS_TWO_HANDS
@@ -490,4 +493,7 @@ enum class KeyboardLayout(
     TOKThumbKeyLettersShift(KB_TOK_THUMBKEY_LETTERS_SHIFT), // toki pona thumb-key letters shift
     CZTypeSplit(KB_CZ_TYPESPLIT_FULL), // čeština type-split
     ENMessagEaseComposeCombo(KB_EN_MESSAGEASE_COMPOSE_COMBO), // english messagease compose combo
+    BNThumbKeyAvro(KB_BN_THUMBKEY_AVRO), // বাংলা avro thumb-key
+    DEThumbKey4x3SymNum(KB_DE_THUMBKEY_4x3_SYMNUM), // deutsch thumb-key 4x3 symnum",
+    ENSKHyper(KB_EN_SK_HYPER), // english slovenčina hyper
 }

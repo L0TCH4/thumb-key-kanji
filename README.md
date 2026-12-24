@@ -1,3 +1,5 @@
+> **漢字変換フォーク**: japanese hiragana / kana 系レイアウトで、端末内の かな漢字変換が使えます。空白キーで候補を切り替え、Enter で確定、候補バーのタップでも確定できます。辞書は [Mozc OSS](https://github.com/google/mozc/tree/master/src/data/dictionary_oss)(ライセンスは `app/src/main/assets/ja/DICTIONARY_LICENSE.txt`)で、`tools/build_ja_dict.py` で再生成できます。ビルド: `./gradlew assembleDebug`
+
 <div align="center">
 
 ![GitHub tag (latest SemVer)](https://img.shields.io/github/tag/dessalines/thumb-key.svg)
@@ -234,6 +236,8 @@ Superscript and subscript digits use `^` and `_`, one sequence per digit, so ¹�
 
 If your field needs characters that are not here, adding them is a few lines of data — see [Adding compose sequences](CONTRIBUTING.md#adding-compose-sequences) in the contributing guide.
 
+The compose combo key is enabled on layouts that have "compose combo" in their name, but it can also be added to any other layout using the [modify keys feature](#modify-keys) (see example below).
+
 ### Coming from MessagEase Keyboard Tips
 
 - For those use to tapping on the hand key to hide the MessagEase Keyboard and make more screen real estate available, this can be done by using the Android back key or on Android 10 and higher using the guesture navigation for back.
@@ -340,17 +344,23 @@ ENThumbKey:
         keyAction: SwitchLanguage
       left:
         keyAction: ToggleEmojiMode
+    key0_0:
+      topLeft:
+        keyAction: StartComposeCombo
 ```
 
 ![](fastlane/metadata/android/en-US/images/userGuideImages/modify_keys_example_3.png)
 
-This swaps the 'switch language' and 'toggle emoji' actions on the top-right key. Possible values for `keyAction` are:
+This swaps the 'switch language' and 'toggle emoji' actions on the top-right key and adds a [compose combo key](#compose-combo) action to the top-left swipe on the top-left key (for layouts that do not normally have one).
+
+Possible values for `keyAction` are:
 
 - `ToggleNumericMode`
 - `ToggleABCMode`
 - `ToggleEmojiMode`
 - `ToggleClipboardMode`
 - `ToggleSketchMode`
+- `ToggleHideLetters`
 - `ToggleCapsLock`
 - `ToggleShiftModeTrue`
 - `ToggleShiftModeFalse`
@@ -360,6 +370,8 @@ This swaps the 'switch language' and 'toggle emoji' actions on the top-right key
 - `ToggleAltModeFalse`
 - `Left`
 - `Right`
+- `Up`
+- `Down`
 - `Top`
 - `Bottom`
 - `IMEComplete`
@@ -382,8 +394,9 @@ This swaps the 'switch language' and 'toggle emoji' actions on the top-right key
 - `HideKeyboard`
 - `StartComposeCombo` # The compose key. See [Compose combo](#compose-combo).
 - `Noop` # No operation. Does nothing.
+- `NormalizeLastKey` # Appends a combining mark and normalizes it with the previous character. The mark is taken from `text`, which is required. See [Example 5](#example-5).
 
-`keyAction` and `text` cannot be used together.
+`keyAction` and `text` cannot be used together, except for `NormalizeLastKey`, which requires `text`.
 
 `StartComposeCombo` works on any layout except the Korean ones, which already process their own input.
 

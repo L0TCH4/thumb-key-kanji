@@ -4,7 +4,7 @@ plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.plugin.compose")
     id("com.google.devtools.ksp")
-    kotlin("plugin.serialization") version "2.4.21"
+    kotlin("plugin.serialization") version "2.5.0"
 }
 
 kotlin {
@@ -15,14 +15,18 @@ kotlin {
 }
 
 android {
-    compileSdk = 37
+    compileSdk {
+        version = release(37) {
+            minorApiLevel = 1
+        }
+    }
 
     defaultConfig {
-        applicationId = "com.dessalines.thumbkey"
+        applicationId = "com.dessalines.thumbkey.kanji"
         minSdk = 24
         targetSdk = 37
-        versionCode = 188
-        versionName = "5.1.18"
+        versionCode = 195
+        versionName = "6.1.1"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
@@ -87,6 +91,11 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
+    // The Japanese dictionary is memory-mapped straight from the APK
+    androidResources {
+        noCompress += "bin"
+    }
+
     buildFeatures {
         compose = true
         buildConfig = true
@@ -95,24 +104,21 @@ android {
 }
 
 dependencies {
-    // Freedroidwarn
-    implementation("com.github.woheller69:FreeDroidWarn:V1.14")
-
     // Exporting / importing DB helper
     implementation("com.github.dessalines:room-db-export-import:0.1.1")
 
     // Compose BOM
-    implementation(platform("androidx.compose:compose-bom:2026.09.00"))
+    implementation(platform("androidx.compose:compose-bom:2026.12.00"))
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.material:material-icons-extended:1.7.8")
     implementation("androidx.compose.material3:material3-window-size-class")
     implementation("androidx.compose.ui:ui-tooling")
-    implementation("androidx.compose.runtime:runtime-livedata:1.12.1")
+    implementation("androidx.compose.runtime:runtime-livedata:1.13.1")
 
     // Activities
-    implementation("androidx.activity:activity-compose:1.13.0")
-    implementation("androidx.activity:activity-ktx:1.13.0")
+    implementation("androidx.activity:activity-compose:1.13.1")
+    implementation("androidx.activity:activity-ktx:1.13.1")
 
     // LiveData
     implementation("androidx.lifecycle:lifecycle-runtime-compose")
@@ -149,11 +155,14 @@ dependencies {
     implementation("com.charleskorn.kaml:kaml:0.104.0")
 
     // Kotlin Reflect
-    implementation("org.jetbrains.kotlin:kotlin-reflect:2.4.21")
+    implementation("org.jetbrains.kotlin:kotlin-reflect:2.5.0")
 
     // Arrow-kt for mutating deeply nested data classes
-    implementation("io.arrow-kt:arrow-optics:2.2.3")
-    ksp("io.arrow-kt:arrow-optics-ksp-plugin:2.2.3")
+    implementation("io.arrow-kt:arrow-optics:2.3.0.1")
+    ksp("io.arrow-kt:arrow-optics-ksp-plugin:2.3.0.1")
+
+    // Emoji names, shortcodes and emoticons for the emoji search
+    implementation("org.kodein.emoji:emoji-kt:2.5.0")
 
     // Handwriting recognition for sketch mode, fully offline
     implementation("io.github.toldry:glyphsketch:0.1.1")

@@ -40,6 +40,7 @@ import com.dessalines.thumbkey.keyboards.TOGGLE_CLIPBOARD_MODE_TRUE_KEYC
 import com.dessalines.thumbkey.keyboards.TOGGLE_CTRL_FALSE_KEYC
 import com.dessalines.thumbkey.keyboards.TOGGLE_CTRL_TRUE_KEYC
 import com.dessalines.thumbkey.keyboards.TOGGLE_EMOJI_MODE_TRUE_KEYC
+import com.dessalines.thumbkey.keyboards.TOGGLE_HIDE_LETTERS_KEYC
 import com.dessalines.thumbkey.keyboards.TOGGLE_NUMERIC_MODE_FALSE_KEYC
 import com.dessalines.thumbkey.keyboards.TOGGLE_NUMERIC_MODE_TRUE_KEYC
 import com.dessalines.thumbkey.keyboards.TOGGLE_SHIFT_FALSE_KEYC
@@ -154,7 +155,12 @@ fun modifyKeyboardDefinition(
             }
         }
 
-    return attachComposeComboProcessor(layout, modifiedKeyboardDefinition)
+    val withReplacements =
+        modifications.replacements?.let {
+            modifiedKeyboardDefinition.copy(settings = modifiedKeyboardDefinition.settings.copy(replacements = it))
+        } ?: modifiedKeyboardDefinition
+
+    return attachComposeComboProcessor(layout, withReplacements)
 }
 
 /**
@@ -252,39 +258,47 @@ fun modifyKeyC(
         return null
     }
 
-    return (keyC ?: KeyC(action = Noop)).copy {
-        keyCSerializable.text?.let {
-            KeyC.action.set(CommitText(it))
-            KeyC.display.set(TextDisplay(it))
-            KeyC.capsModeDisplay.set(null)
+    val modified =
+        (keyC ?: KeyC(action = Noop)).copy {
+            keyCSerializable.text?.let {
+                val normalize = keyCSerializable.keyAction == KeyActionSerializable.NormalizeLastKey
+                KeyC.action.set(if (normalize) KeyAction.NormalizeLastKey(it) else CommitText(it))
+                KeyC.display.set(TextDisplay(it))
+                KeyC.capsModeDisplay.set(null)
+            }
+
+            keyActionKeyC?.let {
+                KeyC.action.set(it.action)
+                KeyC.swipeReturnAction.set(it.swipeReturnAction)
+                KeyC.display.set(it.display)
+                KeyC.capsModeDisplay.set(it.capsModeDisplay)
+            }
+
+            keyCSerializable.swipeReturnText?.let {
+                KeyC.swipeReturnAction.set(CommitText(it))
+            }
+
+            swipeReturnActionKeyC?.let {
+                KeyC.swipeReturnAction.set(it.action)
+            }
+
+            keyCSerializable.displayText?.let {
+                KeyC.display.set(TextDisplay(it))
+                KeyC.capsModeDisplay.set(null)
+            }
+            keyCSerializable.color?.let {
+                KeyC.color.set(it)
+            }
+            keyCSerializable.size?.let {
+                KeyC.size.set(it)
+            }
         }
 
-        keyActionKeyC?.let {
-            KeyC.action.set(it.action)
-            KeyC.swipeReturnAction.set(it.swipeReturnAction)
-            KeyC.display.set(it.display)
-            KeyC.capsModeDisplay.set(it.capsModeDisplay)
-        }
-
-        keyCSerializable.swipeReturnText?.let {
-            KeyC.swipeReturnAction.set(CommitText(it))
-        }
-
-        swipeReturnActionKeyC?.let {
-            KeyC.swipeReturnAction.set(it.action)
-        }
-
-        keyCSerializable.displayText?.let {
-            KeyC.display.set(TextDisplay(it))
-            KeyC.capsModeDisplay.set(null)
-        }
-        keyCSerializable.color?.let {
-            KeyC.color.set(it)
-        }
-        keyCSerializable.size?.let {
-            KeyC.size.set(it)
-        }
-    }
+    // An empty longPressText turns the built-in long press off
+    val longPress =
+        keyCSerializable.longPressText?.let { if (it.isEmpty()) Noop else CommitText(it) }
+            ?: getCommonKeyCFromKeyAction(keyCSerializable.longPressAction)?.action
+    return longPress?.let { modified.copy(longPress = it) } ?: modified
 }
 
 fun modifyLongPress(
@@ -348,6 +362,7 @@ fun getCommonKeyCFromKeyAction(keyActionSerializable: KeyActionSerializable?): K
         KeyActionSerializable.ToggleEmojiMode -> TOGGLE_EMOJI_MODE_TRUE_KEYC
         KeyActionSerializable.ToggleClipboardMode -> TOGGLE_CLIPBOARD_MODE_TRUE_KEYC
         KeyActionSerializable.ToggleSketchMode -> TOGGLE_SKETCH_MODE_TRUE_KEYC
+        KeyActionSerializable.ToggleHideLetters -> TOGGLE_HIDE_LETTERS_KEYC
         KeyActionSerializable.ToggleCapsLock -> TOGGLE_CAPS_KEYC
         KeyActionSerializable.ToggleShiftModeTrue -> TOGGLE_SHIFT_TRUE_KEYC
         KeyActionSerializable.ToggleShiftModeFalse -> TOGGLE_SHIFT_FALSE_KEYC
@@ -357,6 +372,8 @@ fun getCommonKeyCFromKeyAction(keyActionSerializable: KeyActionSerializable?): K
         KeyActionSerializable.ToggleAltModeFalse -> TOGGLE_ALT_FALSE_KEYC
         KeyActionSerializable.Left -> SPACEBAR_LEFT_KEYC
         KeyActionSerializable.Right -> SPACEBAR_RIGHT_KEYC
+        KeyActionSerializable.Up -> SPACEBAR_PROGRAMMING_TOP_KEYC
+        KeyActionSerializable.Down -> SPACEBAR_PROGRAMMING_BOTTOM_KEYC
         KeyActionSerializable.Top -> SPACEBAR_PROGRAMMING_TOP_KEYC
         KeyActionSerializable.Bottom -> SPACEBAR_PROGRAMMING_BOTTOM_KEYC
         KeyActionSerializable.IMEComplete -> RETURN_KEYC
@@ -380,7 +397,7 @@ fun getCommonKeyCFromKeyAction(keyActionSerializable: KeyActionSerializable?): K
         KeyActionSerializable.HideKeyboard -> HIDE_KEYBOARD_KEYC
         KeyActionSerializable.StartComposeCombo -> COMPOSE_COMBO_KEYC
         KeyActionSerializable.Noop -> NOOP_KEYC
-        null -> null
+        KeyActionSerializable.NormalizeLastKey, null -> null
     }
 
 fun getYaml(): Yaml =
@@ -404,6 +421,7 @@ data class KeyboardDefinitionModesSerializable(
     val ctrled: KeyboardCSerializable? = null,
     val alted: KeyboardCSerializable? = null,
     val emoji: KeyboardCSerializable? = null,
+    val replacements: Map<String, String>? = null,
 )
 
 @Serializable
@@ -542,6 +560,8 @@ data class KeyCSerializable(
     val keyAction: KeyActionSerializable? = null,
     val swipeReturnText: String? = null,
     val swipeReturnAction: KeyActionSerializable? = null,
+    val longPressText: String? = null,
+    val longPressAction: KeyActionSerializable? = null,
 )
 
 @Keep
@@ -551,6 +571,7 @@ enum class KeyActionSerializable {
     ToggleEmojiMode,
     ToggleClipboardMode,
     ToggleSketchMode,
+    ToggleHideLetters,
     ToggleCapsLock,
     ToggleShiftModeFalse,
     ToggleShiftModeTrue,
@@ -560,6 +581,8 @@ enum class KeyActionSerializable {
     ToggleAltModeFalse,
     Left,
     Right,
+    Up,
+    Down,
     Top,
     Bottom,
     GotoSettings,
@@ -583,4 +606,5 @@ enum class KeyActionSerializable {
     DeleteWordAfterCursor,
     StartComposeCombo,
     Noop,
+    NormalizeLastKey,
 }

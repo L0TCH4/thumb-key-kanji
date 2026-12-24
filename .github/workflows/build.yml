@@ -1,0 +1,33 @@
+name: Build APK
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - uses: gradle/actions/setup-gradle@v5
+
+      # "bash" so it works even if the executable bit was lost on upload
+      - name: Build debug APK
+        run: bash gradlew assembleDebug --stacktrace
+
+      - uses: actions/upload-artifact@v6
+        with:
+          name: thumb-key-kanji-debug
+          path: app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error

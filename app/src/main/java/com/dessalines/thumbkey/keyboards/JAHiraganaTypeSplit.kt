@@ -2,7 +2,7 @@
 
 package com.dessalines.thumbkey.keyboards
 
-import com.dessalines.thumbkey.textprocessors.JAPANESE_TEXT_PROCESSOR
+import com.dessalines.thumbkey.textprocessors.JapaneseTextProcessor
 import com.dessalines.thumbkey.utils.*
 import com.dessalines.thumbkey.utils.ColorVariant.*
 import com.dessalines.thumbkey.utils.FontSizeVariant.*
@@ -32,7 +32,7 @@ val KB_JA_HIRAGANA_TYPESPLIT_MAIN =
                     bottom = KeyC("と"),
                     top = KeyC("つ"),
                 ),
-                JA_KANA_KEY_ITEM_ALT,
+                EMOJI_KEY_ITEM_ALT,
                 KeyItemC(
                     center = KeyC("や", size = LARGE),
                     swipeType = FOUR_WAY_CROSS,
@@ -160,7 +160,7 @@ val KB_JA_HIRAGANA_TYPESPLIT_SHIFTED =
                     bottom = KeyC("ど"),
                     top = KeyC("づ"),
                 ),
-                JA_KANA_KEY_ITEM_ALT,
+                EMOJI_KEY_ITEM_ALT,
                 KeyItemC(
                     center = KeyC("ゃ", size = LARGE),
                     swipeType = FOUR_WAY_CROSS,
@@ -263,8 +263,5 @@ val KB_JA_HIRAGANA_TYPESPLIT: KeyboardDefinition =
                 shifted = KB_JA_HIRAGANA_TYPESPLIT_SHIFTED,
                 numeric = TYPESPLIT_NUMERIC_KEYBOARD,
             ),
-        settings =
-            KeyboardDefinitionSettings(
-                textProcessor = JAPANESE_TEXT_PROCESSOR,
-            ),
+        settings = KeyboardDefinitionSettings(textProcessor = JapaneseTextProcessor),
     )

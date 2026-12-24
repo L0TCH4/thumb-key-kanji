@@ -25,6 +25,8 @@ data class KeyboardDefinitionSettings(
     val autoCapitalizers: AutoCapitalizers = arrayOf(),
     val autoShift: Boolean = true,
     val textProcessor: TextProcessor? = null,
+    // Text to rewrite as it is typed, from the key modifications
+    val replacements: Map<String, String> = emptyMap(),
 ) {
     override fun equals(other: Any?): Boolean {
         if (this === other) return true
@@ -49,8 +51,8 @@ data class KeyboardDefinition(
     companion object
 }
 
-@optics
 // Almost a 4x4 grid, but the bottom is mostly spacebar
+@optics
 data class KeyboardC(
     val arr: List<List<KeyItemC>>,
 ) {
@@ -134,6 +136,8 @@ data class KeyC(
             FontSizeVariant.LARGE -> ColorVariant.PRIMARY
             else -> ColorVariant.SECONDARY
         },
+    // What a long press, or a swipe held that long, does instead
+    val longPress: KeyAction? = null,
 ) {
     constructor(
         text: String,
@@ -315,6 +319,10 @@ sealed class KeyAction {
 
     data object Redo : KeyAction()
 
+    data object CursorUp : KeyAction()
+
+    data object CursorDown : KeyAction()
+
     data object CursorToLineStart : KeyAction()
 
     data object CursorToLineEnd : KeyAction()
@@ -403,6 +411,7 @@ enum class ThemeColor(
     Ancom(R.string.ancom),
     Matrix(R.string.matrix),
     Neon(R.string.neon),
+    Magma(R.string.magma),
 }
 
 enum class KeyboardPosition(
@@ -412,6 +421,7 @@ enum class KeyboardPosition(
     Right(R.string.right),
     Left(R.string.left),
     Dual(R.string.dual),
+    Floating(R.string.floating),
 }
 
 enum class SwipeNWay {
@@ -432,23 +442,30 @@ data class Selection(
     var start: Int,
     var end: Int,
     var active: Boolean,
+    val maxLength: Int = Int.MAX_VALUE,
 ) {
-    constructor() : this(0, 0, false)
+    constructor() : this(0, 0, false, 0)
+
+    val selectionStart: Int
+        get() = minOf(start, end).coerceIn(0, maxLength.coerceAtLeast(0))
+
+    val selectionEnd: Int
+        get() = maxOf(start, end).coerceIn(0, maxLength.coerceAtLeast(0))
 
     fun left() {
-        end -= 1
+        left(1)
     }
 
     fun left(index: Int) {
-        end -= index
+        end = (end - index).coerceIn(0, maxLength.coerceAtLeast(0))
     }
 
     fun right() {
-        end += 1
+        right(1)
     }
 
     fun right(index: Int) {
-        end += index
+        end = (end + index).coerceIn(0, maxLength.coerceAtLeast(0))
     }
 }
 
@@ -471,3 +488,27 @@ enum class CircularDragAction(
     OppositeCase(R.string.send_oppsite_case),
     Numeric(R.string.send_numeric),
 }
+
+enum class FloatingHandlePosition(
+    @param:StringRes val resId: Int,
+) {
+    Bottom(R.string.bottom),
+    Top(R.string.top),
+}
+
+enum class KeyAnimationType(
+    @param:StringRes val resId: Int,
+) {
+    SlideFromTop(R.string.key_animation_slide_from_top),
+    SlideFromBottom(R.string.key_animation_slide_from_bottom),
+    SlideFromLeft(R.string.key_animation_slide_from_left),
+    SlideFromRight(R.string.key_animation_slide_from_right),
+    Fade(R.string.key_animation_fade),
+    FromOrigin(R.string.key_animation_from_origin),
+}
+
+data class ReleasedKeyFeedback(
+    val text: String,
+    val originDirection: SwipeDirection?,
+    val id: Long,
+)
